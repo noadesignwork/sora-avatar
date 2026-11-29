@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SORA WOLF FORM v0.8.5 Rig Alpha Viewer</title>
+  <style>
+    :root {
+      --bg1: #06101c;
+      --bg2: #0b1a2c;
+      --bg3: #18365f;
+      --panel: rgba(8, 16, 28, 0.76);
+      --panel-border: rgba(109, 205, 255, 0.22);
+      --text: #eff7ff;
+      --muted: #9db8d7;
+      --accent: #74dfff;
+      --accent-2: #7ca8ff;
+      --good: #87ffc4;
+      --warn: #ffd98a;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%; margin: 0; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 50% 15%, rgba(76, 138, 255, 0.20), transparent 28%),
+        radial-gradient(circle at 50% 85%, rgba(0, 208, 255, 0.10), transparent 34%),
+        linear-gradient(180deg, #0a1627 0%, #06101c 55%, #040911 100%);
+    }
+    #app, #viewer { position: fixed; inset: 0; }
+    #hud {
+      position: fixed; inset: 0; pointer-events: none;
+      background:
+        radial-gradient(circle at 15% 10%, rgba(0, 153, 255, 0.08), transparent 24%),
+        radial-gradient(circle at 85% 20%, rgba(109, 223, 255, 0.05), transparent 22%),
+        radial-gradient(circle at 50% 100%, rgba(69, 128, 255, 0.08), transparent 36%);
+    }
+    .panel {
+      position: absolute;
+      pointer-events: auto;
+      background: var(--panel);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      border-radius: 20px;
+      box-shadow: 0 18px 36px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.04);
+    }
+    #titleCard {
+      top: calc(14px + env(safe-area-inset-top, 0px));
+      left: 14px;
+      right: 14px;
+      padding: 16px 18px;
+      display: grid;
+      gap: 6px;
+      max-width: min(820px, calc(100vw - 28px));
+    }
+    #titleCard h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+    #titleCard p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+
+    #statusCard {
+      top: calc(14px + env(safe-area-inset-top, 0px));
+      right: 14px;
+      padding: 14px 16px;
+      min-width: 250px;
+    }
+    #statusCard .label {
+      text-transform: uppercase; letter-spacing: .09em; font-size: 11px; color: var(--muted);
+    }
+    #statusValue { margin-top: 6px; font-size: 14px; font-weight: 700; color: var(--good); }
+    #statusDetail { margin-top: 6px; font-size: 12px; color: var(--muted); }
+
+    #hint {
+      position: absolute;
+      left: 50%; transform: translateX(-50%);
+      bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+      padding: 10px 14px;
+      border-radius: 999px;
+      background: rgba(8,16,28,0.45);
+      border: 1px solid rgba(109,205,255,0.14);
+      color: var(--muted);
+      font-size: 12px;
+      pointer-events: none;
+      text-align: center;
+      white-space: nowrap;
+      max-width: calc(100vw - 24px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    #controls {
+      left: 14px;
+      right: 14px;
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      padding: 14px;
+      display: grid;
+      gap: 10px;
+    }
+    #controlTitle {
+      display: flex; justify-content: space-between; align-items: center;
+      color: var(--muted); font-size: 12px; letter-spacing: .02em;
+      padding: 0 2px;
+    }
+    #buttonWrap {
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: center;
+    }
+    .chip {
+      appearance: none;
+      min-width: 110px;
+      padding: 12px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(125, 194, 255, 0.22);
+      background: linear-gradient(180deg, rgba(255,255,255,0.055), rgba(255,255,255,0.02));
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform .12s ease, border-color .15s ease, background .15s ease, box-shadow .15s ease;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.02);
+    }
+    .chip:active { transform: scale(0.985); }
+    .chip.active {
+      border-color: rgba(116, 223, 255, 0.62);
+      background: linear-gradient(180deg, rgba(116,223,255,0.22), rgba(124,168,255,0.10));
+      box-shadow: 0 0 0 1px rgba(116,223,255,0.10), 0 10px 22px rgba(12,28,48,0.22);
+    }
+    .chip.wide { min-width: 132px; }
+
+    #loading {
+      position: absolute; inset: 0; display: grid; place-items: center; z-index: 20;
+      background: radial-gradient(circle at center, rgba(11, 24, 40, 0.62), rgba(4, 8, 14, 0.90));
+      transition: opacity .25s ease;
+    }
+    #loading.hidden { opacity: 0; pointer-events: none; }
+    .loadingBox {
+      width: min(88vw, 430px);
+      padding: 22px;
+      text-align: center;
+      border-radius: 22px;
+      background: rgba(8,16,28,0.82);
+      border: 1px solid rgba(109,205,255,0.18);
+      box-shadow: 0 26px 50px rgba(0,0,0,0.34);
+    }
+    .loadingBox h2 { margin: 0 0 8px; font-size: 18px; }
+    .loadingBox p { margin: 0 0 14px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .bar {
+      width: 100%; height: 10px; border-radius: 999px; overflow: hidden;
+      background: rgba(255,255,255,0.08);
+    }
+    .bar > div {
+      width: 0%; height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width .2s ease;
+    }
+
+    @media (max-width: 880px) {
+      #titleCard { max-width: none; }
+      #statusCard {
+        top: auto;
+        left: 14px;
+        right: 14px;
+        bottom: calc(154px + env(safe-area-inset-bottom, 0px));
+        min-width: 0;
+      }
+      #hint { bottom: calc(212px + env(safe-area-inset-bottom, 0px)); }
+    }
+    @media (max-width: 560px) {
+      #titleCard h1 { font-size: 17px; }
+      #titleCard p { font-size: 12px; }
+      .chip { min-width: 96px; font-size: 13px; padding: 11px 12px; }
+      #buttonWrap { gap: 8px; }
+      #hint { white-space: normal; line-height: 1.4; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="viewer"></div>
+    <div id="hud"></div>
+
+    <div id="titleCard" class="panel">
+      <h1>🐺 SORA WOLF FORM v0.8.5 Rig Alpha</h1>
+      <p>28ボーン版のその場歩行試験。関節制約・重心・尻尾を調整可能。1本指で回転、2本指で拡大縮小。</p>
+    </div>
+
+    <div id="statusCard" class="panel">
+      <div class="label">Render Status</div>
+      <div id="statusValue">Model Loading…</div>
+      <div id="statusDetail">Ground Fix / PBR / Glow / Mobile UI</div>
+    </div>
+
+    <div id="hint">1本指: 回転　/　2本指: 拡大縮小　/　2本指ドラッグ: 平行移動　/　ダブルタップ: 視点リセット</div>
+
+    <div id="controls" class="panel">
+      <div id="controlTitle">
+        <span>DISPLAY CONTROLS</span>
+        <span id="modeText">Preset: Balanced</span>
+      </div>
+      <div id="buttonWrap"><button class="chip" id="btnWalk" disabled>機械式歩行</button><button class="chip" id="btnStop" disabled>待機</button><label>重心 <input id="balance085" type="range" min="0" max="100" value="50"></label><label>尻尾 <input id="tail085" type="range" min="0" max="100" value="30"></label><label>外開き° <input id="spread085" type="range" min="0" max="8" value="0"></label><button class="chip" id="btnSide">側面</button><button class="chip" id="btnFront">正面</button><button class="chip" id="btnBones">骨格表示</button><label>歩幅 <input id="stride" type="range" min="0.03" max="0.10" step="0.01" value="0.06"></label><button class="chip" id="btnSlow" aria-pressed="false">低速再生</button>
+        <button class="chip active" id="btnAutoRotate">Auto Rotate</button>
+        <button class="chip active" id="btnBalanced">Balanced</button>
+        <button class="chip" id="btnGlow">Glow Boost</button>
+        <button class="chip active" id="btnMetal">Metal Boost</button>
+        <button class="chip" id="btnFloor">Floor Glow</button>
+        <button class="chip wide" id="btnReset">Reset View</button>
+      </div>
+    </div>
+
+    <div id="loading">
+      <div class="loadingBox">
+        <h2>SORA WOLF FORM v0.8.5 Rig Alpha</h2>
+        <p>高品質GLBを読み込み中… 接地位置・金属感・発光の表示調整を適用するよ。</p>
+        <div class="bar"><div id="progressBar"></div></div>
+        <p id="progressText" style="margin-top:12px">0%</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script>
+    window.soraFailure = function(err){
+      var p = document.getElementById('progressText');
+      if (p && !document.getElementById('loading').classList.contains('hidden')) {
+        p.textContent = 'エラー: ' + String((err && (err.message || err.reason || err.type)) || err);
+      }
+    };
+    window.addEventListener('error', window.soraFailure, true);
+    window.addEventListener('unhandledrejection', window.soraFailure);
+    setTimeout(function(){
+      var loading = document.getElementById('loading');
+      var p = document.getElementById('progressText');
+      if (loading && !loading.classList.contains('hidden') && p && p.textContent === '0%') {
+        p.textContent = 'ライブラリ読み込み待ち。通信状態を確認してください。';
+      }
+    }, 15000);
+  </script>
+
+  <script type="module">
+    try {
+      const THREE = await import('three');
+      const { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+      const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+      const { EffectComposer } = await import('three/addons/postprocessing/EffectComposer.js');
+      const { RenderPass } = await import('three/addons/postprocessing/RenderPass.js');
+      const { UnrealBloomPass } = await import('three/addons/postprocessing/UnrealBloomPass.js');
+
+      const container = document.getElementById('viewer');
+      const loadingEl = document.getElementById('loading');
+      const progressBar = document.getElementById('progressBar');
+      const progressText = document.getElementById('progressText');
+      const statusValue = document.getElementById('statusValue');
+      const statusDetail = document.getElementById('statusDetail');
+      const modeText = document.getElementById('modeText');
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x06101c);
+      scene.fog = new THREE.FogExp2(0x08111e, 0.014);
+
+      const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.01, 120);
+      camera.position.set(2.7, 1.45, 3.25);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      container.appendChild(renderer.domElement);
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.055).texture;
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 1.2;
+      controls.maxDistance = 8.5;
+      controls.enablePan = true;
+      controls.target.set(0, 0.72, 0);
+      controls.autoRotate = true;
+      controls.autoRotateSpeed = 0.75;
+
+      const hemi = new THREE.HemisphereLight(0xd9edff, 0x08111d, 1.1);
+      scene.add(hemi);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 2.6);
+      keyLight.position.set(4.2, 5.8, 4.8);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 0.1;
+      keyLight.shadow.camera.far = 24;
+      keyLight.shadow.camera.left = -4.0;
+      keyLight.shadow.camera.right = 4.0;
+      keyLight.shadow.camera.top = 4.0;
+      keyLight.shadow.camera.bottom = -4.0;
+      keyLight.shadow.bias = -0.00015;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x7fc8ff, 1.35);
+      fillLight.position.set(-5.0, 2.4, 1.8);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0x88f2ff, 1.6);
+      rimLight.position.set(0.5, 3.5, -5.0);
+      scene.add(rimLight);
+
+      const pointGlow = new THREE.PointLight(0x55cfff, 1.0, 6.0, 2.0);
+      pointGlow.position.set(0, 1.15, 1.4);
+      scene.add(pointGlow);
+
+      const shadowCatcher = new THREE.Mesh(
+        new THREE.CircleGeometry(4.2, 80),
+        new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.20 })
+      );
+      shadowCatcher.rotation.x = -Math.PI / 2;
+      shadowCatcher.position.y = -0.002;
+      shadowCatcher.receiveShadow = true;
+      scene.add(shadowCatcher);
+
+      const floorPlate = new THREE.Mesh(
+        new THREE.CircleGeometry(4.4, 80),
+        new THREE.MeshPhysicalMaterial({
+          color: 0x0b1625,
+          transparent: true,
+          opacity: 0.72,
+          roughness: 0.52,
+          metalness: 0.18,
+          clearcoat: 0.35,
+          clearcoatRoughness: 0.55
+        })
+      );
+      floorPlate.rotation.x = -Math.PI / 2;
+      floorPlate.position.y = -0.03;
+      scene.add(floorPlate);
+
+      const floorGlow = new THREE.Mesh(
+        new THREE.RingGeometry(1.02, 1.55, 90),
+        new THREE.MeshBasicMaterial({ color: 0x50dcff, transparent: true, opacity: 0.0, side: THREE.DoubleSide })
+      );
+      floorGlow.rotation.x = -Math.PI / 2;
+      floorGlow.position.y = -0.012;
+      scene.add(floorGlow);
+
+      const grid = new THREE.GridHelper(10, 20, 0x214f74, 0x17344f);
+      grid.material.opacity = 0.10;
+      grid.material.transparent = true;
+      grid.position.y = -0.035;
+      scene.add(grid);
+
+      const composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.40, 0.55, 0.22);
+      bloom.threshold = 0.20;
+      bloom.strength = 0.38;
+      bloom.radius = 0.42;
+      composer.addPass(bloom);
+
+      let modelRoot = null;
+      let rig=[],body=null,helper=null,running=false,travel=0,stopping=false,phaseTime=0,motion=0,rest=new Map();
+      const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
+      const get=n=>modelRoot.getObjectByName(n);
+      const rad=d=>d*Math.PI/180;
+      const clamp=THREE.MathUtils.clamp;
+      function initRig(){
+        body=get('Body');modelRoot.updateMatrixWorld(true);
+        modelRoot.traverse(b=>{if(b.isBone)rest.set(b,{p:b.position.clone(),q:b.quaternion.clone()});});
+        if(rest.size!==28)throw Error('28ボーンを確認できません: '+rest.size);
+        for(const [name,phase] of [['LRear',0],['LFront',.25],['RRear',.5],['RFront',.75]]){
+          const front=name.includes('Front'), side=name.startsWith('L')?1:-1;
+          const u=get(name+'Upper'),l=get(name+'Lower'),h=front?null:get(name+'Hock'),p=get(name+'Paw'),toe=get(name+'Toe');
+          if(!u||!l||!p||!toe||(!front&&!h))throw Error('missing '+name);
+          rig.push({name,phase,front,side,u,l,h,p,toe,base:modelRoot.worldToLocal(p.getWorldPosition(V())),chain:[u,l,...(h?[h]:[])],angles:[0,0,0]});
+        }
+        helper=new THREE.SkeletonHelper(modelRoot);helper.material.depthTest=false;helper.renderOrder=999;helper.visible=false;scene.add(helper);
+      }
+      function resetPose(){for(const [b,r] of rest){b.position.copy(r.p);b.quaternion.copy(r.q);}modelRoot.updateMatrixWorld(true);}
+      function resetRig(){if(!body)return;resetPose();phaseTime=0;motion=0;travel=0;stopping=false;running=false;}
+      function turn(b,x=0,y=0,z=0){b.quaternion.copy(rest.get(b).q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x,y,z,'ZXY')));}
+      function gait(dt){
+        if(!body)return;
+        dt*=document.getElementById('btnSlow').getAttribute('aria-pressed')==='true'?.5:1;
+        const active=running?1:0;motion+=(active-motion)*(1-Math.exp(-5*dt));
+        if(!running&&motion<.003){if(motion!==0){resetPose();motion=0;phaseTime=0;}return;}
+        phaseTime=(phaseTime+dt/2.4)%1;const t=phaseTime*2*Math.PI;
+        resetPose();const stride=Number(document.getElementById('stride').value)*motion;
+        const weight=Number(document.getElementById('balance085').value)/100*motion;
+        const gaitData=rig.map(r=>{let q=(phaseTime-r.phase+1)%1,air=q<.25,u=air?q/.25:(q-.25)/.75;return {r,air,z:stride*(air?(-.5+u*u*(3-2*u)):(.5-u)),lift:air?.023*motion*Math.sin(Math.PI*u)**2:0};});
+        const supports=gaitData.filter(g=>!g.air), sx=supports.reduce((a,g)=>a+g.r.side,0)/Math.max(1,supports.length),sz=supports.reduce((a,g)=>a+(g.r.front?1:-1),0)/Math.max(1,supports.length);
+        body.position.add(V(sx*.009*weight,-.008*weight+.003*Math.cos(2*t)*weight,sz*.009*weight));
+        const pitch=.018*Math.sin(2*t)*weight,roll=-sx*.025*weight;
+        turn(body,pitch,0,roll);turn(get('Chest'),.008*Math.sin(t)*weight,.009*Math.sin(t)*weight,0);turn(get('Pelvis'),-.012*Math.sin(t)*weight,-.009*Math.sin(t)*weight,0);
+        turn(get('Neck'),-pitch*.55+.012*Math.sin(2*t)*motion,0,-roll*.5);turn(get('NeckUpper'),-pitch*.25,0,-roll*.25);turn(get('Head'),-pitch*.2,0,-roll*.25);
+        const tail=Number(document.getElementById('tail085').value)/100;turn(get('Tail'),.09*Math.sin(t-.5)*motion*tail);turn(get('TailTip'),.011*Math.sin(t-.8)*motion*tail);
+        modelRoot.updateMatrixWorld(true);
+        let maxError=0;
+        for(const g of gaitData){const r=g.r, target=modelRoot.localToWorld(r.base.clone().add(V(0,g.lift,g.z))), spread=rad(Number(document.getElementById('spread085').value))*motion*r.side;
+          r.angles.fill(0);turn(r.u,0,0,spread);modelRoot.updateMatrixWorld(true);
+          // Projected CCD: only local X hinges. Upper joint alone has a small outward Z rotation.
+          const limits=r.front?[[-45,45],[-45,60]]:[[-45,45],[-40,60],[-45,35]];
+          for(let pass=0;pass<10;pass++)for(let i=r.chain.length-1;i>=0;i--){const b=r.chain[i],end=r.p.getWorldPosition(V());const e=b.worldToLocal(end),d=b.worldToLocal(target.clone());const delta=Math.atan2(e.y*d.z-e.z*d.y,e.y*d.y+e.z*d.z);r.angles[i]=clamp(r.angles[i]+delta,rad(limits[i][0]),rad(limits[i][1]));turn(b,r.angles[i],0,i===0?spread:0);b.updateMatrixWorld(true);}
+          // Maintain rest paw orientation in model coordinates, with pitch-only ankle correction.
+          let sum=r.angles.reduce((a,b)=>a+b,0);turn(r.p,clamp(-sum-pitch,rad(-30),rad(30)));turn(r.toe,g.air?rad(12)*Math.sin(Math.PI*((phaseTime-r.phase+1)%1)/.25)*motion:0);
+          modelRoot.updateMatrixWorld(true);maxError=Math.max(maxError,r.p.getWorldPosition(V()).distanceTo(target));
+        }
+        document.getElementById('statusDetail').textContent='その場歩行 / 支持脚 '+supports.length+'/4 / 足首目標誤差 '+(maxError*1000).toFixed(1)+' mm相当（モデル単位換算）';
+      }
+      const clock = new THREE.Clock();
+      let baseCameraState = null;
+      let glowBoost = false;
+      let metalBoost = true;
+      let floorGlowEnabled = false;
+      let balancedMode = true;
+      let floorY = 0;
+
+      function setStatus(main, detail) {
+        statusValue.textContent = main;
+        if (detail) statusDetail.textContent = detail;
+      }
+
+      function normalizeModelToGround(root) {
+        const box = new THREE.Box3().setFromObject(root);
+        const minY = box.min.y;
+        root.position.y += -minY;
+        root.updateMatrixWorld(true);
+
+        const updatedBox = new THREE.Box3().setFromObject(root);
+        floorY = updatedBox.min.y;
+        shadowCatcher.position.y = floorY - 0.002;
+        floorPlate.position.y = floorY - 0.03;
+        floorGlow.position.y = floorY - 0.012;
+        grid.position.y = floorY - 0.035;
+      }
+
+      function applyMaterialEnhancement(root) {
+        root.traverse((obj) => {
+          if (!obj.isMesh) return;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((mat) => {
+            if (!mat) return;
+            if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+            if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+
+            if ('envMapIntensity' in mat) mat.envMapIntensity = metalBoost ? 2.55 : 1.45;
+            if ('metalness' in mat) mat.metalness = metalBoost ? Math.max(mat.metalness ?? 0, 0.78) : Math.max(mat.metalness ?? 0, 0.48);
+            if ('roughness' in mat) mat.roughness = metalBoost ? Math.min(mat.roughness ?? 1, 0.34) : Math.min(mat.roughness ?? 1, 0.55);
+            if ('clearcoat' in mat) mat.clearcoat = Math.max(mat.clearcoat ?? 0, metalBoost ? 0.35 : 0.15);
+            if ('clearcoatRoughness' in mat) mat.clearcoatRoughness = metalBoost ? 0.28 : 0.40;
+
+            if ('transparent' in mat) {
+              mat.transparent = false;
+              mat.opacity = 1.0;
+              mat.alphaTest = 0.0;
+              mat.depthWrite = true;
+            }
+
+            if ('emissive' in mat) {
+              const hasGlow = !!mat.emissiveMap || (mat.emissive && !mat.emissive.equals(new THREE.Color(0x000000)));
+              if (hasGlow) {
+                if (mat.emissive.equals(new THREE.Color(0x000000))) {
+                  mat.emissive = new THREE.Color(0x55dfff);
+                }
+                mat.emissiveIntensity = glowBoost ? 1.9 : 1.1;
+              } else {
+                mat.emissive = new THREE.Color(0x071019);
+                mat.emissiveIntensity = glowBoost ? 0.25 : 0.05;
+              }
+            }
+            mat.needsUpdate = true;
+          });
+        });
+      }
+
+      function frameObject(object) {
+        const box = new THREE.Box3().setFromObject(object);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z);
+        const fitHeightDistance = maxDim / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)));
+        const fitWidthDistance = fitHeightDistance / camera.aspect;
+        const distance = Math.max(fitHeightDistance, fitWidthDistance) * 1.2;
+
+        camera.near = Math.max(0.01, distance / 100);
+        camera.far = distance * 60;
+        camera.updateProjectionMatrix();
+
+        camera.position.set(center.x + distance * 0.95, center.y + distance * 0.44, center.z + distance * 1.0);
+        controls.target.copy(center.clone().setY(center.y + size.y * 0.06));
+        controls.update();
+        baseCameraState = {
+          position: camera.position.clone(),
+          target: controls.target.clone()
+        };
+      }
+
+      function resetView() {
+        if (!baseCameraState) return;
+        camera.position.copy(baseCameraState.position);
+        controls.target.copy(baseCameraState.target);
+        controls.update();
+      }
+
+      function updateModeLabel() {
+        let mode = 'Preset: Balanced';
+        if (glowBoost && metalBoost) mode = 'Preset: Power Glow';
+        else if (glowBoost) mode = 'Preset: Glow Focus';
+        else if (metalBoost) mode = 'Preset: Metal Focus';
+        modeText.textContent = mode;
+      }
+
+      function setBalancedPreset(enabled) {
+        balancedMode = enabled;
+        document.getElementById('btnBalanced').classList.toggle('active', enabled);
+        if (enabled) {
+          glowBoost = false;
+          metalBoost = true;
+          floorGlowEnabled = false;
+          document.getElementById('btnGlow').classList.remove('active');
+          document.getElementById('btnMetal').classList.add('active');
+          document.getElementById('btnFloor').classList.remove('active');
+          bloom.strength = 0.38;
+          floorGlow.material.opacity = 0.0;
+          floorPlate.material.opacity = 0.72;
+        }
+        if (modelRoot) applyMaterialEnhancement(modelRoot);
+        updateModeLabel();
+      }
+
+      const loader = new GLTFLoader();
+      loader.load(
+        './SORA_wolf_v0_8_5_rig_alpha.glb',
+        (gltf) => {
+          modelRoot = gltf.scene;
+          modelRoot.rotation.y = Math.PI * 0.12;
+          scene.add(modelRoot);
+          normalizeModelToGround(modelRoot);
+          applyMaterialEnhancement(modelRoot);
+          frameObject(modelRoot);
+          initRig();
+          document.getElementById("btnWalk").disabled = false;
+          document.getElementById("btnStop").disabled = false;
+          setBalancedPreset(true);
+          setStatus('Model Ready', 'v0.8.5 / 28ボーン / その場歩行試験');
+          loadingEl.classList.add('hidden');
+        },
+        (xhr) => {
+          if (!xhr.total) {
+            progressText.textContent = '読み込み中…';
+            return;
+          }
+          const ratio = Math.min(100, Math.round((xhr.loaded / xhr.total) * 100));
+          progressBar.style.width = ratio + '%';
+          progressText.textContent = ratio + '%';
+        },
+        (error) => {
+          console.error(error);
+          setStatus('Load Failed', 'GLBが見つからないか、ブラウザから読み込めませんでした');
+          progressText.textContent = 'GLB読み込み失敗: ' + (error.message || String(error));
+        }
+      );
+
+      renderer.domElement.addEventListener('dblclick', resetView);
+
+      const btnAutoRotate = document.getElementById('btnAutoRotate');
+      const btnBalanced = document.getElementById('btnBalanced');
+      const btnGlow = document.getElementById('btnGlow');
+      const btnMetal = document.getElementById('btnMetal');
+      const btnFloor = document.getElementById('btnFloor');
+      const btnReset = document.getElementById('btnReset');
+
+      btnAutoRotate.addEventListener('click', () => {
+        controls.autoRotate = !controls.autoRotate;
+        btnAutoRotate.classList.toggle('active', controls.autoRotate);
+      });
+
+      btnBalanced.addEventListener('click', () => {
+        setBalancedPreset(true);
+      });
+
+      btnGlow.addEventListener('click', () => {
+        balancedMode = false;
+        btnBalanced.classList.remove('active');
+        glowBoost = !glowBoost;
+        btnGlow.classList.toggle('active', glowBoost);
+        bloom.strength = glowBoost ? 0.82 : 0.38;
+        if (modelRoot) applyMaterialEnhancement(modelRoot);
+        updateModeLabel();
+      });
+
+      btnMetal.addEventListener('click', () => {
+        balancedMode = false;
+        btnBalanced.classList.remove('active');
+        metalBoost = !metalBoost;
+        btnMetal.classList.toggle('active', metalBoost);
+        if (modelRoot) applyMaterialEnhancement(modelRoot);
+        updateModeLabel();
+      });
+
+      btnFloor.addEventListener('click', () => {
+        balancedMode = false;
+        btnBalanced.classList.remove('active');
+        floorGlowEnabled = !floorGlowEnabled;
+        btnFloor.classList.toggle('active', floorGlowEnabled);
+        floorGlow.material.opacity = floorGlowEnabled ? 0.48 : 0.0;
+        floorPlate.material.opacity = floorGlowEnabled ? 0.82 : 0.72;
+        updateModeLabel();
+      });
+
+      btnReset.addEventListener('click', ()=>{if(body){running=false;resetRig();document.getElementById('btnWalk').classList.remove('active');}resetView();});
+
+      document.getElementById("btnWalk").onclick=()=>{if(body){if(travel>1.2)resetRig();stopping=false;running=true;controls.autoRotate=false;btnAutoRotate.classList.remove('active');document.getElementById('btnWalk').classList.add('active');}};
+      document.getElementById("btnStop").onclick=()=>{stopping=true;running=false;document.getElementById('btnWalk').classList.remove('active');};
+      document.getElementById("btnSlow").onclick=()=>{const e=document.getElementById('btnSlow'),v=e.getAttribute('aria-pressed')!=='true';e.setAttribute('aria-pressed',String(v));e.classList.toggle('active',v);};
+      document.getElementById('btnBones').onclick=()=>{if(helper){helper.visible=!helper.visible;document.getElementById('btnBones').classList.toggle('active',helper.visible);}};
+      function view085(side){if(!modelRoot)return;controls.autoRotate=false;btnAutoRotate.classList.remove('active');const center=controls.target.clone(),dist=camera.position.distanceTo(center);const d=V(side?1:0,0.08,side?0:1).applyQuaternion(modelRoot.quaternion).normalize();camera.position.copy(center).addScaledVector(d,dist);controls.update();}
+      document.getElementById('btnSide').onclick=()=>view085(true);
+      document.getElementById('btnFront').onclick=()=>view085(false);
+      document.getElementById('stride').onchange=()=>{};
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = Math.min(clock.getDelta(),0.05); gait(dt);
+        controls.update();
+        if (floorGlowEnabled) floorGlow.rotation.z += 0.002;
+        if(glowBoost) composer.render(); else renderer.render(scene,camera);
+      }
+      animate();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(window.innerWidth, window.innerHeight);
+        bloom.setSize(window.innerWidth, window.innerHeight);
+      });
+    } catch (e) {
+      window.soraFailure(e);
+    }
+  </script>
+</body>
+</html>
