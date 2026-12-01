@@ -1,0 +1,173 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SORA v0.9.0 Armor Region Editor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081521;color:#deecf7;font:15px/1.45 system-ui,-apple-system,sans-serif}header,section{padding:14px}header{color:#8ce0ff;font-weight:700;letter-spacing:.02em}.layout{display:grid;grid-template-columns:minmax(320px,1fr) 380px;gap:0}#stage{min-height:58vh;height:58vh;background:#102334}canvas{display:block;touch-action:none}aside{border-left:1px solid #284459;background:#0d1d2a;overflow:auto}fieldset{border:1px solid #35586f;border-radius:12px;padding:10px 12px;margin:0 0 12px}legend{padding:0 6px;color:#8ce0ff}label{display:block;margin:10px 0}input[type=range],select{width:100%}button,select,input[type=file]{background:#173449;color:#f2f7fb;border:1px solid #4d7186;border-radius:10px;padding:10px;font:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}small,.muted{color:#aac4d5}.chip{display:inline-block;padding:4px 8px;border-radius:999px;border:1px solid #3b6478;font-size:12px}.list{max-height:200px;overflow:auto;border:1px solid #284459;border-radius:10px;padding:8px;background:#0b1823}.item{padding:7px 8px;border-radius:8px;cursor:pointer;border:1px solid transparent;margin-bottom:4px}.item:hover{background:#152736}.item.active{border-color:#7ad9ff;background:#173043}.swatch{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:middle;border:1px solid rgba(255,255,255,.25)}#status{white-space:pre-wrap;color:#8ce0ff}output{font-weight:700;color:#8ce0ff}.kpi{display:grid;grid-template-columns:1fr 1fr;gap:8px}.card{padding:10px;border:1px solid #2f5064;border-radius:10px;background:#122534}.card b{display:block;font-size:22px;color:#f4fbff}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.note{padding:10px;border-radius:10px;background:#11212e;border:1px solid #2d4e63}.ok{color:#76e0a6}.warn{color:#f0c16c}.err{color:#ff8f9b}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body>
+<header>SORA / 090 HYBRID ARMOR — REGION EDITOR</header>
+<div class="layout">
+  <div id="stage"></div>
+  <aside>
+    <section>
+      <div id="status">初期化中…</div>
+      <fieldset>
+        <legend>ファイル</legend>
+        <div class="row"><button id="loadDefault">既定のv0.8.6を開く</button><label class="chip" style="flex:unset"><input id="file" type="file" accept=".glb" hidden>手動GLB読込</label></div>
+        <label class="muted">保存済み設定JSONを読み込む<input id="loadJson" type="file" accept=".json"></label>
+        <div class="row"><button id="saveJson" disabled>設定JSONを書き出す</button><button id="saveSummary" disabled>概要レポートを書き出す</button></div>
+      </fieldset>
+      <fieldset id="panel" disabled>
+        <legend>表示</legend>
+        <div class="row"><button data-view="side">左側面</button><button data-view="right">右側面</button><button data-view="front">正面</button></div>
+        <div class="row"><button data-view="rear">背面</button><button data-view="top">上面</button><button data-view="iso">斜め</button></div>
+        <label>表示モード
+          <select id="displayMode">
+            <option value="overlay">領域オーバーレイ</option>
+            <option value="normal">通常表示</option>
+            <option value="selection">選択領域のみ強調</option>
+          </select>
+        </label>
+        <label>オーバーレイ強度 <output id="overlayOut">0.78</output><input id="overlay" type="range" min="0" max="1" step="0.01" value="0.78"></label>
+        <label>外装透明度 <output id="opacityOut">1.00</output><input id="opacity" type="range" min="0.15" max="1" step="0.05" value="1"></label>
+        <div class="row"><label><input id="bones" type="checkbox" checked> 骨格</label><label><input id="regionsBorder" type="checkbox" checked> 領域境界</label><label><input id="marker" type="checkbox" checked> 選択中心</label></div>
+      </fieldset>
+      <fieldset id="editor" disabled>
+        <legend>装甲領域編集</legend>
+        <label>骨ボーンで絞り込む
+          <select id="boneFilter"><option value="all">すべてのボーン</option></select>
+        </label>
+        <div class="kpi">
+          <div class="card"><span class="muted">領域数</span><b id="regionCount">0</b></div>
+          <div class="card"><span class="muted">選択中</span><b id="selectedId">—</b></div>
+          <div class="card"><span class="muted">頂点数</span><b id="selectedVerts">—</b></div>
+          <div class="card"><span class="muted">カテゴリ</span><b id="selectedCat">—</b></div>
+        </div>
+        <label>クリック動作
+          <select id="clickMode">
+            <option value="select">選択のみ</option>
+            <option value="paintRigid">クリックで「硬質装甲」</option>
+            <option value="paintFlex">クリックで「柔軟接続」</option>
+            <option value="paintIgnore">クリックで「対象外」</option>
+            <option value="paintUndecided">クリックで「未確定」</option>
+          </select>
+        </label>
+        <label>選択領域のカテゴリ
+          <select id="category">
+            <option value="undecided">未確定</option>
+            <option value="rigid">硬質装甲</option>
+            <option value="flex">柔軟接続</option>
+            <option value="ignore">対象外 / 非装甲</option>
+          </select>
+        </label>
+        <div class="row"><button id="applyCategory">選択領域に適用</button><button id="applyBone">同ボーン領域へ一括適用</button></div>
+        <div class="row"><button id="resetSelected">選択領域を未確定に戻す</button><button id="resetAll">全領域を未確定に戻す</button></div>
+        <div class="note" id="selectionInfo">モデルをタップして領域を選択してね。<br>選択単位は「優勢ボーン＋連結成分」の自動領域だよ。</div>
+        <div class="list" id="regionList"></div>
+      </fieldset>
+      <fieldset id="validation" disabled>
+        <legend>可能な検証</legend>
+        <div class="kpi">
+          <div class="card"><span class="muted">ボーン数</span><b id="kBones">—</b></div>
+          <div class="card"><span class="muted">対象メッシュ</span><b id="kMeshes">—</b></div>
+          <div class="card"><span class="muted">解析頂点</span><b id="kVerts">—</b></div>
+          <div class="card"><span class="muted">自動領域</span><b id="kRegions">—</b></div>
+        </div>
+        <div class="note mono" id="validationText">未解析</div>
+      </fieldset>
+      <p class="muted">※ 元の骨格・頂点・外観を直接破壊しない編集ツール。ここで保存するJSONは「装甲領域の指定情報」で、GLB本体は変更しないよ。</p>
+    </section>
+  </aside>
+</div>
+<script>window.addEventListener('error',()=>{const el=document.getElementById('status');if(el&&/初期化中|読み込み中/.test(el.textContent))el.textContent='起動失敗：ライブラリまたは通信を確認してください。'},true)</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const $=id=>document.getElementById(id);
+const CAT={undecided:{color:new THREE.Color(0x6f8190),label:'未確定'},rigid:{color:new THREE.Color(0x46d6ff),label:'硬質装甲'},flex:{color:new THREE.Color(0xf0b35c),label:'柔軟接続'},ignore:{color:new THREE.Color(0x965eff),label:'対象外'}};
+const BONE_LABELS={Body:'胴体',Chest:'胸部',Pelvis:'骨盤',Neck:'首根元',NeckUpper:'首上部',Head:'頭部',Tail:'尻尾根元',TailTip:'尻尾先端',TailFeatherLeft:'尻尾毛束L',TailFeatherRight:'尻尾毛束R'};
+function labelBone(n){if(BONE_LABELS[n])return BONE_LABELS[n];const m=n.match(/^([LR])(Front|Rear)(Upper|Lower|Hock|Paw|Toe)$/);if(!m)return n;return (m[1]==='L'?'左':'右')+(m[2]==='Front'?'前脚':'後脚')+({Upper:m[2]==='Front'?'肩':'股関節',Lower:m[2]==='Front'?'肘':'膝',Hock:'飛節',Paw:m[2]==='Front'?'手首':'足首',Toe:'足先'}[m[3]])}
+const stage=$('stage'),scene=new THREE.Scene();scene.background=new THREE.Color(0x102334);let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true});}catch(e){$('status').textContent='WebGL起動失敗：'+e.message;throw e}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.toneMapping=THREE.ACESFilmicToneMapping;stage.appendChild(renderer.domElement);
+const camera=new THREE.PerspectiveCamera(38,1,.005,50),controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;
+const pmrem=new THREE.PMREMGenerator(renderer),env=new RoomEnvironment();scene.environment=pmrem.fromScene(env,.04).texture;env.dispose();pmrem.dispose();scene.add(new THREE.HemisphereLight(0xe5f5ff,0x46546a,2));const light=new THREE.DirectionalLight(0xffffff,3);light.position.set(2,4,4);scene.add(light);
+const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();let root,helper,bones=[],meshes=[],center=new THREE.Vector3(),size=1,selectedRegion=null,ready=false,loadToken=0;
+const selectionMarker=new THREE.Mesh(new THREE.SphereGeometry(.012,18,12),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false}));selectionMarker.visible=false;selectionMarker.renderOrder=1002;scene.add(selectionMarker);
+const boundaryGroup=new THREE.Group();scene.add(boundaryGroup);
+function setStatus(t){$('status').textContent=t}
+function resize(){renderer.setSize(stage.clientWidth,stage.clientHeight);camera.aspect=stage.clientWidth/stage.clientHeight;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(stage);resize();
+function setView(v){const dirs={side:[1,0,0],right:[-1,0,0],front:[0,0,1],rear:[0,0,-1],top:[0,1,.001],iso:[1,.55,1]};camera.position.copy(center).add(new THREE.Vector3(...dirs[v]).normalize().multiplyScalar(size*2.4));controls.target.copy(center);controls.update()}
+function clearObject(obj){if(!obj)return;scene.remove(obj);obj.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose())})}
+function componentRegions(mesh){
+  const g=mesh.geometry,si=g.attributes.skinIndex,sw=g.attributes.skinWeight;const count=si.count;
+  const dominant=new Uint16Array(count),maxW=new Float32Array(count);
+  for(let i=0;i<count;i++){
+    const ws=[sw.getX(i),sw.getY(i),sw.getZ(i),sw.getW(i)],js=[si.getX(i),si.getY(i),si.getZ(i),si.getW(i)];
+    let k=0;for(let j=1;j<4;j++)if(ws[j]>ws[k])k=j;dominant[i]=js[k];maxW[i]=ws[k];
+  }
+  const idx=g.index;const triCount=idx?idx.count/3:count/3;
+  const neighbors=Array.from({length:count},()=>[]);
+  const faceFirstRegion=new Int32Array(triCount);faceFirstRegion.fill(-1);
+  for(let t=0;t<triCount;t++){
+    const a=idx?idx.getX(t*3):t*3,b=idx?idx.getX(t*3+1):t*3+1,c=idx?idx.getX(t*3+2):t*3+2;
+    if(dominant[a]===dominant[b]){neighbors[a].push(b);neighbors[b].push(a)}
+    if(dominant[b]===dominant[c]){neighbors[b].push(c);neighbors[c].push(b)}
+    if(dominant[c]===dominant[a]){neighbors[c].push(a);neighbors[a].push(c)}
+  }
+  const regionId=new Int32Array(count);regionId.fill(-1);const regions=[];let rid=0;
+  for(let i=0;i<count;i++){
+    if(regionId[i]!==-1)continue;
+    const bone=dominant[i];const stack=[i];regionId[i]=rid;const verts=[];let strong=0;
+    while(stack.length){const v=stack.pop();verts.push(v);strong+=maxW[v];for(const nb of neighbors[v])if(regionId[nb]===-1&&dominant[nb]===bone){regionId[nb]=rid;stack.push(nb)}}
+    regions.push({id:rid,bone,vertexIndices:verts,vertexCount:verts.length,avgWeight:strong/Math.max(1,verts.length),category:'undecided'});rid++;
+  }
+  for(let t=0;t<triCount;t++){
+    const a=idx?idx.getX(t*3):t*3,b=idx?idx.getX(t*3+1):t*3+1,c=idx?idx.getX(t*3+2):t*3+2;
+    const ra=regionId[a],rb=regionId[b],rc=regionId[c];faceFirstRegion[t]=(ra===rb||ra===rc)?ra:(rb===rc?rb:ra);
+  }
+  return {dominant,maxW,regionId,regions,faceFirstRegion};
+}
+function buildBoundary(mesh){while(boundaryGroup.children.length){const c=boundaryGroup.children.pop();c.geometry.dispose();c.material.dispose()}const g=mesh.geometry,idx=g.index,pos=g.attributes.position,info=mesh.userData.regionInfo;if(!info)return;const reg=info.regionId;const lines=[];const emit=(a,b)=>{const pa=new THREE.Vector3().fromBufferAttribute(pos,a),pb=new THREE.Vector3().fromBufferAttribute(pos,b);lines.push(pa.x,pa.y,pa.z,pb.x,pb.y,pb.z)};const triCount=idx?idx.count/3:pos.count/3;for(let t=0;t<triCount;t++){const a=idx?idx.getX(t*3):t*3,b=idx?idx.getX(t*3+1):t*3+1,c=idx?idx.getX(t*3+2):t*3+2; if(reg[a]!==reg[b])emit(a,b); if(reg[b]!==reg[c])emit(b,c); if(reg[c]!==reg[a])emit(c,a)} if(!lines.length)return;const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(lines,3));const line=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.22,depthTest:false}));boundaryGroup.add(line)}
+function refreshOverlay(){if(!ready)return;const mode=$('displayMode').value;const overlay=+($('overlay').value);$('overlayOut').value=overlay.toFixed(2);const opacity=+($('opacity').value);$('opacityOut').value=opacity.toFixed(2);const borders=$('regionsBorder').checked;boundaryGroup.visible=borders && mode!=='normal';for(const mesh of meshes){const mat=mesh.material;mat.transparent=opacity<1;mat.opacity=opacity;mat.depthWrite=opacity===1;const info=mesh.userData.regionInfo;if(!info)continue;const ca=mesh.geometry.attributes.color;const sel=selectedRegion&&selectedRegion.mesh===mesh?selectedRegion.regionId:-1;for(let i=0;i<info.regionId.length;i++){
+      const rid=info.regionId[i];const region=info.regions[rid];let base=new THREE.Color(1,1,1),c=CAT[region.category].color.clone();if(mode==='normal'){ca.setXYZ(i,1,1,1);continue}
+      if(mode==='selection'){if(rid===sel)ca.setXYZ(i,0.2,1,1); else ca.setXYZ(i,0.35,0.38,0.42);continue}
+      if(rid===sel)c.lerp(new THREE.Color(0xffffff),.45); c.lerp(base,1-overlay); ca.setXYZ(i,c.r,c.g,c.b)
+    } ca.needsUpdate=true;
+  }
+  $('selectedId').textContent=selectedRegion?String(selectedRegion.regionId):'—';$('selectedVerts').textContent=selectedRegion?String(selectedRegion.region.vertexCount):'—';$('selectedCat').textContent=selectedRegion?CAT[selectedRegion.region.category].label:'—';
+}
+function updateRegionList(){const filter=$('boneFilter').value,list=$('regionList');list.innerHTML='';const entries=[];for(const mesh of meshes){const info=mesh.userData.regionInfo;if(!info)continue;for(const r of info.regions){const boneName=bones[r.bone]?.name||('Bone'+r.bone);if(filter!=='all'&&String(r.bone)!==filter)continue;entries.push({mesh,region:r,boneName})}}entries.sort((a,b)=>a.region.bone-b.region.bone||b.region.vertexCount-a.region.vertexCount);for(const e of entries){const div=document.createElement('div');div.className='item'+(selectedRegion&&selectedRegion.mesh===e.mesh&&selectedRegion.regionId===e.region.id?' active':'');div.innerHTML=`<span class="swatch" style="background:#${CAT[e.region.category].color.getHexString()}"></span><b>#${e.region.id}</b> ${labelBone(e.boneName)} <span class="muted">(${e.region.vertexCount}頂点)</span>`;div.onclick=()=>selectRegion(e.mesh,e.region.id,true);list.appendChild(div)} if(!entries.length)list.innerHTML='<div class="muted">該当する領域がありません。</div>'}
+function regionCenter(mesh,region){const pos=mesh.geometry.attributes.position;const v=new THREE.Vector3();const p=new THREE.Vector3();for(const i of region.vertexIndices){v.fromBufferAttribute(pos,i);p.add(v)}p.multiplyScalar(1/Math.max(1,region.vertexIndices.length));return mesh.localToWorld(p)}
+function selectRegion(mesh,regionId,focus=false){const info=mesh.userData.regionInfo;if(!info)return;selectedRegion={mesh,regionId,region:info.regions[regionId]};$('category').value=selectedRegion.region.category;$('selectionInfo').innerHTML=`選択中：<b>#${regionId}</b> / ${labelBone(bones[selectedRegion.region.bone]?.name||('Bone'+selectedRegion.region.bone))}<br>頂点数：${selectedRegion.region.vertexCount} / 平均優勢ウェイト：${selectedRegion.region.avgWeight.toFixed(3)}`;const c=regionCenter(mesh,selectedRegion.region);selectionMarker.position.copy(c);selectionMarker.visible=$('marker').checked;if(focus){controls.target.copy(c);controls.update()}refreshOverlay();updateRegionList()}
+function applyCategoryToRegion(mesh,regionId,cat){const info=mesh.userData.regionInfo;if(!info||!CAT[cat])return;info.regions[regionId].category=cat; if(selectedRegion&&selectedRegion.mesh===mesh&&selectedRegion.regionId===regionId)selectedRegion.region=info.regions[regionId]; refreshOverlay(); updateRegionList()}
+function applyCategoryToBone(cat){if(!selectedRegion)return;const mesh=selectedRegion.mesh,info=mesh.userData.regionInfo,b=selectedRegion.region.bone;for(const r of info.regions)if(r.bone===b)r.category=cat;selectedRegion.region=info.regions[selectedRegion.regionId];refreshOverlay();updateRegionList()}
+function resetAll(){for(const mesh of meshes){const info=mesh.userData.regionInfo;if(info)for(const r of info.regions)r.category='undecided'}refreshOverlay();updateRegionList()}
+function serializeConfig(){const data={format:'sora_armor_region_config_v1',baseModel:'SORA_wolf_v0_8_6_aligned.glb',boneCount:bones.length,meshes:meshes.map((mesh,mi)=>({meshIndex:mi,meshName:mesh.name||('mesh_'+mi),regionCount:mesh.userData.regionInfo.regions.length,assignments:mesh.userData.regionInfo.regions.map(r=>({id:r.id,bone:r.bone,vertexCount:r.vertexCount,category:r.category}))}))};return data}
+function applyConfig(json){if(!ready)throw Error('モデル読込後に設定を適用してください'); if(json.format!=='sora_armor_region_config_v1')throw Error('非対応の設定ファイルです'); if(json.boneCount!==bones.length)throw Error('ボーン数が一致しません'); for(const m of json.meshes||[]){const mesh=meshes[m.meshIndex]; if(!mesh)continue; const regs=mesh.userData.regionInfo.regions; for(const a of m.assignments||[]) if(regs[a.id]&&regs[a.id].vertexCount===a.vertexCount) regs[a.id].category=a.category in CAT ? a.category : 'undecided';} refreshOverlay();updateRegionList(); setStatus('設定JSONを適用しました。')}
+function saveBlob(name,obj){const blob=new Blob([typeof obj==='string'?obj:JSON.stringify(obj,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+async function loadModel(url){const token=++loadToken;ready=false;$('panel').disabled=true;$('editor').disabled=true;$('validation').disabled=true;setStatus('GLB読み込み中…');try{const gltf=await new GLTFLoader().loadAsync(url);if(token!==loadToken)return;clearObject(helper);clearObject(root);root=gltf.scene;scene.add(root);root.updateMatrixWorld(true);meshes=[];root.traverse(o=>{if(o.isSkinnedMesh)meshes.push(o)}); if(!meshes.length) throw Error('スキン付きメッシュがありません'); bones=meshes[0].skeleton.bones; if(bones.length!==28) throw Error('28ボーン版ではありません');
+    for(const mesh of meshes){mesh.material=mesh.material.clone();mesh.material.vertexColors=true;mesh.material.needsUpdate=true;const g=mesh.geometry; if(!g.getAttribute('color')) g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*3),3)); const info=componentRegions(mesh); mesh.userData.regionInfo=info;}
+    buildBoundary(meshes[0]);
+    const box=new THREE.Box3().setFromObject(root);box.getCenter(center);size=box.getSize(new THREE.Vector3()).length();
+    helper=new THREE.SkeletonHelper(root);helper.material.depthTest=false;helper.renderOrder=1000;scene.add(helper);
+    $('boneFilter').innerHTML='<option value="all">すべてのボーン</option>'+bones.map((b,i)=>`<option value="${i}">${labelBone(b.name)} / ${b.name}</option>`).join('');
+    const totalRegions=meshes.reduce((a,m)=>a+m.userData.regionInfo.regions.length,0), totalVerts=meshes.reduce((a,m)=>a+m.geometry.attributes.position.count,0);
+    $('regionCount').textContent=String(totalRegions);$('kBones').textContent=String(bones.length);$('kMeshes').textContent=String(meshes.length);$('kVerts').textContent=String(totalVerts.toLocaleString());$('kRegions').textContent=String(totalRegions);
+    $('validationText').textContent=`解析完了\n- 28ボーン確認\n- スキン付きメッシュ: ${meshes.length}\n- 自動領域: ${totalRegions}\n- 保存形式: JSON\n- GLB本体は未変更`;
+    ready=true;$('panel').disabled=false;$('editor').disabled=false;$('validation').disabled=false;$('saveJson').disabled=false;$('saveSummary').disabled=false;setView('side');selectRegion(meshes[0],0,false);refreshOverlay();updateRegionList();setStatus(`読み込み成功：${bones.length}ボーン / ${meshes.length}メッシュ / ${totalRegions}領域\nモデルをタップして領域を選択できます。`)
+  }catch(e){setStatus('読み込み失敗：'+e.message+'\n同じフォルダに対象GLBがあるか確認してください。')}}
+renderer.domElement.addEventListener('pointerdown',ev=>{if(!ready)return;const rect=renderer.domElement.getBoundingClientRect();pointer.x=((ev.clientX-rect.left)/rect.width)*2-1;pointer.y=-((ev.clientY-rect.top)/rect.height)*2+1;raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects(meshes,false);if(!hits.length)return;const hit=hits[0],mesh=hit.object,info=mesh.userData.regionInfo;if(!info)return;let rid=0;if(hit.faceIndex!=null)rid=info.faceFirstRegion[hit.faceIndex]??0;const mode=$('clickMode').value; if(mode==='select')selectRegion(mesh,rid,false); else { const cat=mode==='paintRigid'?'rigid':mode==='paintFlex'?'flex':mode==='paintIgnore'?'ignore':'undecided'; applyCategoryToRegion(mesh,rid,cat); selectRegion(mesh,rid,false);} });
+$('overlay').oninput=refreshOverlay;$('opacity').oninput=refreshOverlay;$('displayMode').onchange=refreshOverlay;$('bones').onchange=()=>helper&&(helper.visible=$('bones').checked);$('regionsBorder').onchange=refreshOverlay;$('marker').onchange=()=>selectionMarker.visible=!!selectedRegion&&$('marker').checked;$('boneFilter').onchange=updateRegionList;
+$('applyCategory').onclick=()=>selectedRegion&&applyCategoryToRegion(selectedRegion.mesh,selectedRegion.regionId,$('category').value);
+$('applyBone').onclick=()=>selectedRegion&&applyCategoryToBone($('category').value);
+$('resetSelected').onclick=()=>selectedRegion&&applyCategoryToRegion(selectedRegion.mesh,selectedRegion.regionId,'undecided');
+$('resetAll').onclick=()=>{if(confirm('全領域を未確定に戻しますか？'))resetAll()};
+$('saveJson').onclick=()=>saveBlob('SORA_armor_region_config_v0_9_0.json',serializeConfig());
+$('saveSummary').onclick=()=>{const cfg=serializeConfig();const flat=cfg.meshes.flatMap(m=>m.assignments);const summary={format:'sora_armor_region_summary_v1',baseModel:cfg.baseModel,boneCount:cfg.boneCount,totalRegions:flat.length,categoryCounts:Object.fromEntries(Object.keys(CAT).map(k=>[k,flat.filter(x=>x.category===k).length])),totalVerticesByCategory:Object.fromEntries(Object.keys(CAT).map(k=>[k,flat.filter(x=>x.category===k).reduce((a,b)=>a+b.vertexCount,0)]))}; saveBlob('SORA_armor_region_summary_v0_9_0.json',summary)};
+$('loadJson').onchange=async e=>{const f=e.target.files[0]; if(!f)return; try{const json=JSON.parse(await f.text()); applyConfig(json)}catch(err){setStatus('設定JSONの読み込み失敗：'+err.message)} e.target.value=''};
+$('loadDefault').onclick=()=>loadModel('./SORA_wolf_v0_8_6_aligned.glb'); $('file').parentElement.onclick=()=>$('file').click(); $('file').onchange=async e=>{const f=e.target.files[0]; if(!f)return; const u=URL.createObjectURL(f); await loadModel(u); URL.revokeObjectURL(u); e.target.value=''};
+for(const b of document.querySelectorAll('[data-view]')) b.onclick=()=>setView(b.dataset.view);
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)} animate(); loadModel('./SORA_wolf_v0_8_6_aligned.glb');
+</script></body></html>
